@@ -1,0 +1,49 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  ci:
+    name: ci
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    # No secrets are passed: without GITHUB_TOKEN the app falls back to bundled data.
+    env:
+      NEXT_TELEMETRY_DISABLED: 1
+    steps:
+      - uses: actions/checkout@v4
+
+      # No version input: reads "packageManager" (pnpm@9.15.4) from package.json.
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          # Repo has no .nvmrc/engines; @types/node is ^22.
+          node-version: 22
+          cache: pnpm
+
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      # Biome is the linter/formatter. `next lint` is not run: there is no
+      # ESLint config or dependency.
+      # `knip` is not a gate: it currently reports pre-existing unused files/deps.
+      - name: Lint + format
+        run: pnpm exec biome ci .
+
+      - name: Typecheck
+        run: pnpm exec tsc --noEmit
+
+      # No test step: the project has no tests.
+      - name: Build
+        run: pnpm run build
